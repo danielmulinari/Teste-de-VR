@@ -54,6 +54,7 @@ body.vr .dlg{width:40vw;font-size:13px;padding:10px 12px}
 body.vr #d1{left:25%}body.vr.talk #d2{display:block!important;left:75%}
 #exit{position:fixed;top:8px;left:50%;transform:translateX(-50%);display:none;opacity:.7;min-height:36px;padding:6px 12px;font-size:13px}
 body.vr #exit{display:block}
+#vrst{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);font-size:12px;background:var(--panel);border-radius:8px;padding:2px 8px;display:none;opacity:.75;pointer-events:none}body.vr #vrst{display:block}
 #prompt{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);background:var(--panel);border-radius:12px;padding:6px 12px;font-size:14px;display:none;pointer-events:none}
 body.near:not(.talk):not(.vr) #prompt{display:block}
 </style>
@@ -64,11 +65,13 @@ body.near:not(.talk):not(.vr) #prompt{display:block}
   <button id="vrb">Modo VR</button>
   <button id="fs">Tela cheia</button>
   <button id="snd">Som: ligado</button>
+  <button id="gyb">Câmera pelo celular: ligada</button>
 </div>
 <div id="stick"><div id="knob"></div></div>
 <button id="act" aria-label="Interagir">✕</button>
 <button id="exit">Sair do modo VR</button>
 <div id="prompt">Aperte ✕ para conversar</div>
+<div id="vrst"></div>
 <div class="dlg" id="d1"></div><div class="dlg" id="d2"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -3900,18 +3903,33 @@ function mv(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left-65)/55
 // arrastar para olhar
 let lid=null,lx=0,ly=0;const cv=ren.domElement;
 cv.addEventListener('pointerdown',e=>{lid=e.pointerId;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(lid)});
-cv.addEventListener('pointermove',e=>{if(e.pointerId!==lid)return;const dx=(e.clientX-lx)*.006;if(vr&&gyro)off-=dx;else{yaw-=dx;pitch-=(e.clientY-ly)*.004}lx=e.clientX;ly=e.clientY});
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==lid)return;const dx=(e.clientX-lx)*.006;if(useGyro())off-=dx;else{yaw-=dx;pitch-=(e.clientY-ly)*.004}lx=e.clientX;ly=e.clientY});
 cv.addEventListener('pointerup',()=>lid=null);
 $('act').addEventListener('click',interact);
 
-// giroscópio (funciona quando a página é aberta direto no Chrome)
-let gyro=null,off=0,gyroFirst=true;
+// giroscópio: lê o sensor por dois caminhos (evento do navegador ou Sensor API do Chrome)
+let gyro=null,gsrc=null,sensorQ=null,off=0,gyroFirst=true,gyroOn=true,gCount=0;
 const zee=new T.Vector3(0,0,1),q1=new T.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),q0=new T.Quaternion(),gq=new T.Quaternion(),ge=new T.Euler(),ge2=new T.Euler();
-addEventListener('deviceorientation',e=>{if(e.alpha==null)return;gyro=e;$('gy').textContent='ativo';$('gy').className='on'});
-setTimeout(()=>{if(!gyro)$('gy').textContent='indisponível'},3000);
-function gyroLook(){const d=Math.PI/180,o=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*d;
- ge.set(gyro.beta*d,gyro.alpha*d,-gyro.gamma*d,'YXZ');gq.setFromEuler(ge);gq.multiply(q1);gq.multiply(q0.setFromAxisAngle(zee,-o));
+const qUp=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
+function onOri(e,src){if(e.alpha==null||sensorQ)return;if(gsrc&&gsrc!==src)return;gsrc=src;gyro={alpha:e.alpha,beta:e.beta,gamma:e.gamma};gCount++}
+addEventListener('deviceorientation',e=>onOri(e,'rel'));
+addEventListener('deviceorientationabsolute',e=>onOri(e,'abs'));
+function trySensor(){if(gyro||sensorQ||!('RelativeOrientationSensor' in window))return;
+ try{const s=new RelativeOrientationSensor({frequency:60,referenceFrame:'screen'});
+  s.addEventListener('reading',()=>{if(s.quaternion){sensorQ=s.quaternion;gCount++}});
+  s.addEventListener('error',()=>{});s.start()}catch(e){}}
+setTimeout(trySensor,1500);
+const useGyro=()=>gyroOn&&(gyro||sensorQ);
+function gyroLook(){
+ if(sensorQ){gq.set(sensorQ[0],sensorQ[1],sensorQ[2],sensorQ[3]);gq.premultiply(qUp)}
+ else{const d=Math.PI/180,o=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*d;
+  ge.set(gyro.beta*d,gyro.alpha*d,-gyro.gamma*d,'YXZ');gq.setFromEuler(ge);gq.multiply(q1);gq.multiply(q0.setFromAxisAngle(zee,-o))}
  ge2.setFromQuaternion(gq,'YXZ');if(gyroFirst){off=yaw-ge2.y;gyroFirst=false}yaw=ge2.y+off;pitch=ge2.x}
+let lastCount=0,t0=performance.now();
+setInterval(()=>{const ok=gCount>lastCount;lastCount=gCount;
+ const txt=!gyroOn?'desligado':ok?'ativo':(performance.now()-t0<4000?'aguardando':'sem sinal');
+ $('gy').textContent=txt;$('gy').className=ok&&gyroOn?'on':'off';$('vrst').textContent='Giroscópio: '+txt},500);
+$('gyb').addEventListener('click',()=>{gyroOn=!gyroOn;gyroFirst=true;$('gyb').textContent='Câmera pelo celular: '+(gyroOn?'ligada':'desligada')});
 
 // modo VR e tela cheia
 function setVR(v){vr=v;document.body.classList.toggle('vr',v);gyroFirst=true;resize();
@@ -3945,8 +3963,8 @@ function loop(){
  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;wind.value=t;
  const gp=pad();let mx=sx,my=sy;
  if(keys.a||keys.arrowleft)mx=-1;if(keys.d||keys.arrowright)mx=1;if(keys.w||keys.arrowup)my=-1;if(keys.s||keys.arrowdown)my=1;
- if(gp){if(gp.x||gp.y){mx=gp.x;my=gp.y}if(vr&&gyro)off-=gp.rx*2*dt;else{yaw-=gp.rx*2*dt;pitch-=gp.ry*1.5*dt}}
- if(vr&&gyro)gyroLook();
+ if(gp){if(gp.x||gp.y){mx=gp.x;my=gp.y}if(useGyro())off-=gp.rx*2*dt;else{yaw-=gp.rx*2*dt;pitch-=gp.ry*1.5*dt}}
+ if(useGyro())gyroLook();
  pitch=Math.max(-1.1,Math.min(.5,pitch));if(talking)mx=my=0;
  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
  let vx=rx*mx-fx*my,vz=rz*mx-fz*my;const sp=Math.min(1,Math.hypot(vx,vz));
