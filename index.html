@@ -4045,7 +4045,7 @@ function drawHUD(near){const tOn=performance.now()<toastUntil;
   hx.fillStyle='#16202b';hx.font=F(42);let y=wrap(curLine[0],84,410,856,52);hx.fillStyle='#55606b';hx.font=F(32);wrap(curLine[1],84,y+4,856,42);
   hx.textAlign='right';hx.fillStyle='#55606b';hx.font=F(24);hx.fillText('X para continuar',940,575)}
  else if(near){box(282,440,460,84,42,'rgba(255,255,255,.92)');hx.fillStyle='#16202b';hx.font=F(36);hx.fillText('Aperte X para conversar',512,483)}
- if(!paused&&tOn){box(162,200,700,110,40,'rgba(255,255,255,.94)');hx.fillStyle='#16202b';hx.font=F(38);hx.fillText(toastTxt,512,256)}
+ if(!paused&&tOn){hx.font=F(28);const tw=hx.measureText(toastTxt).width+56;box(512-tw/2,92,tw,56,28,'rgba(255,255,255,.9)');hx.fillStyle='#16202b';hx.fillText(toastTxt,512,121)}// aviso pequeno, no alto
  if(vr&&!paused){box(402,8,220,70,35,'rgba(255,255,255,.85)');hx.fillStyle='#c47d00';hx.font=F(40);hx.fillText('★ '+got.length+'/6',512,44)}
  htex.needsUpdate=true}
 // toque na tela com o menu aberto escolhe a opção
