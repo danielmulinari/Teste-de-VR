@@ -3947,7 +3947,9 @@ setInterval(()=>{const ok=gCount>lastCount;lastCount=gCount;
 $('gyb').addEventListener('click',()=>{gyroOn=!gyroOn;gyroFirst=true;$('gyb').textContent='Câmera pelo celular: '+(gyroOn?'ligada':'desligada')});
 
 // modo VR e tela cheia
-function setVR(v){vr=v;document.body.classList.toggle('vr',v);gyroFirst=true;resize();
+function setVR(v){vr=v;document.body.classList.toggle('vr',v);gyroFirst=true;
+ ren.setPixelRatio(v?Math.min(devicePixelRatio,3):Math.min(devicePixelRatio,1.5));tufts.count=v?Math.floor(ng*.55):ng;// no óculos: resolução cheia da tela
+ resize();
  if(v)document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})}
 $('vrb').addEventListener('click',()=>setVR(true));
 $('exit').addEventListener('click',()=>setVR(false));
