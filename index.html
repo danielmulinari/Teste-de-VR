@@ -17,6 +17,12 @@ button{font:600 15px Fredoka,system-ui,sans-serif;border:0;border-radius:14px;pa
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button:disabled{opacity:.5}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#vradj{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border-radius:18px;padding:16px 18px;display:none;text-align:center;z-index:6;width:min(340px,90vw)}
+#vradj.open{display:block}#vradj p{margin:6px 0;font-size:14px}#vradj .row{display:flex;gap:10px;justify-content:center;align-items:center;margin:8px 0}
+#vradj .row span{min-width:70px;font-size:18px}
+.eye{position:fixed;top:50%;width:16px;height:16px;border:3px solid #fff;border-radius:50%;display:none;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #000}
+body.vr.adj .eye{display:block}
 </style>
 </head>
 <body>
@@ -49,7 +55,7 @@ button:disabled{opacity:.5}
 body.talk .dlg{display:block}
 #d2{display:none!important}
 body.vr #hud,body.vr #act{display:none}
-body.vr #stick{opacity:.35}
+body.vr #stick{display:none}
 body.vr .dlg{width:40vw;font-size:13px;padding:10px 12px}
 body.vr #d1{left:25%}body.vr.talk #d2{display:block!important;left:75%}
 #exit{position:fixed;top:8px;left:50%;transform:translateX(-50%);display:none;opacity:.7;min-height:36px;padding:6px 12px;font-size:13px}
@@ -63,6 +69,7 @@ body.near:not(.talk):not(.vr) #prompt{display:block}
   <span class="chip">Controle: <span id="gp" class="off">não conectado</span></span>
   <span class="chip">Giroscópio: <span id="gy" class="off">aguardando</span></span>
   <button id="vrb">Modo VR</button>
+  <button id="adjb">Ajuste VR</button>
   <button id="fs">Tela cheia</button>
   <button id="snd">Som: ligado</button>
   <button id="gyb">Câmera pelo celular: ligada</button>
@@ -70,6 +77,14 @@ body.near:not(.talk):not(.vr) #prompt{display:block}
 <div id="stick"><div id="knob"></div></div>
 <button id="act" aria-label="Interagir">✕</button>
 <button id="exit">Sair do modo VR</button>
+<div class="eye" id="eyeL"></div><div class="eye" id="eyeR"></div>
+<div id="vradj"><b>Ajuste do óculos</b>
+ <p>Distância entre as lentes do seu óculos</p>
+ <div class="row"><button id="mmm" aria-label="Diminuir">−</button><span id="mmv">63 mm</span><button id="mmp" aria-label="Aumentar">+</button></div>
+ <div class="row"><button id="lensb">Correção da lente: ligada</button></div>
+ <p>Dentro do óculos, use as setas ← → do controle para ajustar até as duas imagens virarem uma só.</p>
+ <div class="row"><button id="adjok">Pronto</button></div>
+</div>
 <div id="prompt">Aperte ✕ para conversar</div>
 <div id="vrst"></div>
 <div class="dlg" id="d1"></div><div class="dlg" id="d2"></div>
@@ -3957,6 +3972,37 @@ function collide(){const p=hero.position;
   if(d<HR){if(d>1e-4){p.x=cx+dx/d*HR;p.z=cz+dz/d*HR}else{const o=[[p.x-b.x1,-1,0],[b.x2-p.x,1,0],[p.z-b.z1,0,-1],[b.z2-p.z,0,1]].sort((a,c)=>a[0]-c[0])[0];p.x+=o[1]*(o[0]+HR);p.z+=o[2]*(o[0]+HR)}}}
  const r=Math.hypot(p.x,p.z);if(r>36){p.x*=36/r;p.z*=36/r}}
 
+
+// ---------- estéreo para óculos de celular ----------
+// cada olho fica centralizado na frente da sua lente (e não no meio de cada metade da tela)
+const RAD=Math.PI/180,VRC={mm:63,lens:true,ppm:Math.max(screen.width,screen.height)/150};
+try{const s=JSON.parse(localStorage.getItem('vrcfg')||'{}');if(s.mm)VRC.mm=s.mm;if(s.lens===false)VRC.lens=false}catch(e){}
+const saveVR=()=>{try{localStorage.setItem('vrcfg',JSON.stringify({mm:VRC.mm,lens:VRC.lens}))}catch(e){}};
+const rt=new THREE.WebGLRenderTarget(16,16);rt.texture.encoding=ren.outputEncoding;
+const dScene=new THREE.Scene(),dCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const dMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:rt.texture},asp:{value:1},on:{value:1}},
+ vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+ fragmentShader:'uniform sampler2D t;uniform float asp,on;varying vec2 u;void main(){vec2 c=(u-.5)*2.;c.x*=asp;float r2=dot(c,c),m=max(asp*asp,1.);float s=on>.5?(1.+.22*r2+.24*r2*r2)/(1.+.22*m+.24*m*m):1.;vec2 q=vec2(c.x*s/asp,c.y*s)*.5+.5;gl_FragColor=(q.x<0.||q.x>1.||q.y<0.||q.y>1.)?vec4(0.,0.,0.,1.):texture2D(t,q);}'});
+dScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),dMat));
+let pD14=false,pD15=false,adjT=0;
+function showMM(){$('mmv').textContent=VRC.mm+' mm';$('vrst').textContent='Lentes: '+VRC.mm+' mm (setas ← → ajustam)'}
+function setMM(v){VRC.mm=Math.max(50,Math.min(78,v));saveVR();adjT=performance.now();showMM()}
+showMM();$('lensb').textContent='Correção da lente: '+(VRC.lens?'ligada':'desligada');
+$('mmm').addEventListener('click',()=>setMM(VRC.mm-1));$('mmp').addEventListener('click',()=>setMM(VRC.mm+1));
+$('lensb').addEventListener('click',()=>{VRC.lens=!VRC.lens;saveVR();$('lensb').textContent='Correção da lente: '+(VRC.lens?'ligada':'desligada')});
+$('adjb').addEventListener('click',()=>$('vradj').classList.add('open'));$('adjok').addEventListener('click',()=>$('vradj').classList.remove('open'));
+function stereo(draw){const w=innerWidth,h=innerHeight,sep=VRC.mm*VRC.ppm,ew=Math.min(sep,w-sep),dpr=ren.getPixelRatio();
+ const ps=navigator.getGamepads?navigator.getGamepads():[];
+ for(const p of ps){if(!p)continue;const a=!!p.buttons[14]?.pressed,b=!!p.buttons[15]?.pressed;if(a&&!pD14)setMM(VRC.mm-1);if(b&&!pD15)setMM(VRC.mm+1);pD14=a;pD15=b;break}
+ const rw=Math.max(16,Math.round(ew*dpr)),rh=Math.max(16,Math.round(h*dpr));if(rt.width!==rw||rt.height!==rh)rt.setSize(rw,rh);
+ const asp=ew/h;cam.aspect=asp;cam.fov=2*Math.atan(Math.tan(48*RAD)/asp)/RAD;cam.updateProjectionMatrix();
+ dMat.uniforms.asp.value=asp;dMat.uniforms.on.value=VRC.lens?1:0;
+ ren.setRenderTarget(null);ren.setScissorTest(false);ren.setViewport(0,0,w,h);ren.setClearColor(0,1);ren.clear();
+ let first=true;
+ for(const e of[-1,1]){cam.translateX(e*.032);ren.setRenderTarget(rt);draw(first);first=false;cam.translateX(-e*.032);ren.setRenderTarget(null);
+  const x0=w/2+e*sep/2-ew/2;ren.setViewport(x0,0,ew,h);ren.setScissor(x0,0,ew,h);ren.setScissorTest(true);ren.render(dScene,dCam);ren.setScissorTest(false)}
+ const show=performance.now()-adjT<4000;document.body.classList.toggle('adj',show);
+ if(show){$('eyeL').style.left=(w/2-sep/2)+'px';$('eyeR').style.left=(w/2+sep/2)+'px'}}
 // ---------- laço principal ----------
 const clock=new T.Clock(),dir=new T.Vector3(),head=new T.Vector3(),tmp=new T.Vector3();let dist=0,face=Math.PI;hero.rotation.y=face;
 function loop(){
@@ -3990,9 +4036,7 @@ function loop(){
  sky.position.copy(cam.position);
  sunL.position.set(hero.position.x+sunDir.x*40,sunDir.y*40,hero.position.z+sunDir.z*40);sunL.target.position.set(hero.position.x,0,hero.position.z);sunL.target.updateMatrixWorld();
  ren.shadowMap.needsUpdate=true;
- if(vr){const w=innerWidth,h=innerHeight;ren.setScissorTest(true);
-  for(const e of[-1,1]){const x=e<0?0:w/2;ren.setViewport(x,0,w/2,h);ren.setScissor(x,0,w/2,h);cam.translateX(e*.032);ren.render(scene,cam);cam.translateX(-e*.032);ren.shadowMap.needsUpdate=false}
-  ren.setScissorTest(false)}
+ if(vr)stereo(first=>{if(!first)ren.shadowMap.needsUpdate=false;ren.render(scene,cam)});
  else{ren.setViewport(0,0,innerWidth,innerHeight);ren.render(scene,cam)}
  requestAnimationFrame(loop)}
 resize();loop();
